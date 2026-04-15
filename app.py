@@ -7,6 +7,9 @@ from huggingface_hub import InferenceClient
 
 
 def test_logic():
+    print("===== 正在嘗試啟動 OpenClaw 偵錯模式 =====", flush=True)
+    sys.stdout.flush()
+
     print("--- [Step 1] 檢查環境變數 ---")
     token = os.getenv("HF_TOKEN")
     if not token:
