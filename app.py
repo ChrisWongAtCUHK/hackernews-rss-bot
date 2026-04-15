@@ -33,9 +33,8 @@ def test_logic():
             browser.close()
 
             print("\n--- [Step 3] 嘗試呼叫 AI ---")
-            client = InferenceClient(
-                model="mistralai/Mistral-7B-Instruct-v0.2", token=token
-            )
+            client = InferenceClient(model="HuggingFaceH4/zephyr-7b-beta", token=token)
+
             response = client.chat_completion(
                 messages=[
                     {
