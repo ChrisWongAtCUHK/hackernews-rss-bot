@@ -44,7 +44,7 @@ def test_logic():
                 ],
                 max_tokens=20,
             )
-            print(f"✅ AI 回應: {response.choices.message.content}")
+            print(f"✅ AI 回應: {response}")
 
     except Exception:
         print("\n❌ 執行過程中發生錯誤！詳細資訊如下：")
