@@ -1,6 +1,7 @@
 import os
 import sys
 import time
+from urllib import response
 import requests
 from playwright.sync_api import sync_playwright
 from huggingface_hub import InferenceClient
@@ -58,9 +59,14 @@ def run_tech_daily():
                 messages=[{"role": "user", "content": prompt}], max_tokens=500
             )
 
-            final_msg = (
-                f"📰 <b>OpenClaw 科技日報</b>\n\n{response.choices.message.content}"
-            )
+            # 修正：先取得列表的第一個元素，再用字典或對象方式取值
+            if isinstance(response, list):
+                content = response[0].get("message", {}).get("content", "")
+            else:
+                # 這是為了兼容對象格式
+                content = response.choices[0].message.content
+
+            final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{content}"
             send_telegram(final_msg)
 
         except Exception as e:
