@@ -47,17 +47,22 @@ def run_tech_daily():
             # 2. 等待標題元素出現，避免抓空
             page.wait_for_selector(".titleline", timeout=10000)
 
-            # 3. 抓取標題
-            titles = page.locator(".titleline > a").all_inner_texts()[:15]
+            # 3. 同時抓取標題與網址
+            news_elements = page.locator(".titleline > a").all()
+            titles_with_links = []
+            for el in news_elements[:15]:
+                text = el.inner_text()
+                link = el.get_attribute("href")
+                # 處理 Hacker News 內部連結（例如 Ask HN）
+                if link and link.startswith("item?id="):
+                    link = f"https://ycombinator.com{link}"
+                titles_with_links.append(f"- {text} (來源: {link})")
 
-            print(f"✅ 成功抓取 {len(titles)} 條新聞", flush=True)
-            news_list = "\n".join([f"- {t}" for t in titles])
+            print(f"✅ 成功抓取 {len(titles_with_links)} 條新聞", flush=True)
+            news_list = "\n".join(titles_with_links)
 
-            # AI 總結
-            prompt = f"以下是今日科技新聞標題，請挑選 3 條最值得關注的並用繁體中文簡短總結：\n{news_list}"
-            response = client.chat_completion(
-                messages=[{"role": "user", "content": prompt}], max_tokens=500
-            )
+            # AI 總結（要求保留連結）
+            prompt = f"以下是科技新聞及網址，請挑選 3 條最值得關注的並用繁體中文總結。每個總結後請換行附上原文連結：\n{news_list}"
 
             # 修正：先取得列表的第一個元素，再用字典或對象方式取值
             if isinstance(response, list):
