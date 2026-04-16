@@ -4,9 +4,27 @@ import time
 from urllib import response
 import requests
 import html
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from playwright.sync_api import sync_playwright
 from huggingface_hub import InferenceClient
+
+
+# 1. 定義一個極簡的 Web 伺服器，讓 Spaces 認為程式已啟動
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is running!")
+
+
+def run_health_server():
+    server = HTTPServer(
+        ("0.0.0.0", 7860), HealthCheckHandler
+    )  # Spaces 預設使用 7860 端口
+    print("✅ 健康檢查伺服器已啟動於 7860 端口")
+    server.serve_forever()
 
 
 def send_telegram(message):
@@ -108,10 +126,12 @@ def run_tech_daily():
                 browser.close()
 
 
-# --- 2. 最後才是執行進入點 ---
-
+# 2. 在 main 入口啟動執行緒
 if __name__ == "__main__":
     print("===== 🚀 程式已進入入口點 =====", flush=True)
+
+    # 啟動 Web 服務執行緒（這不會阻塞後面的邏輯）
+    threading.Thread(target=run_health_server, daemon=True).start()
 
     try:
         send_telegram("🚀 OpenClaw AI 機器人已在雲端啟動！")
