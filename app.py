@@ -1,41 +1,16 @@
 import os
 import sys
 import time
-
-if __name__ == "__main__":
-    # 強制不緩衝輸出
-    print("===== 🚀 程式已進入入口點 =====", flush=True)
-
-    # 1. 先發送啟動通知 (如果這步卡住，代表 Telegram Token 有問題)
-    print("--- 正在發送 Telegram 啟動訊息 ---", flush=True)
-    try:
-        send_telegram("🚀 OpenClaw AI 機器人已在雲端啟動！")
-    except Exception as e:
-        print(f"⚠️ Telegram 初始啟動訊息發送失敗: {e}", flush=True)
-
-    # 2. 進入無限循環
-    while True:
-        print(f"--- 📅 任務開始執行時間: {time.ctime()} ---", flush=True)
-        try:
-            run_tech_daily()
-        except Exception as e:
-            print(f"❌ 執行異常: {str(e)}", flush=True)
-            send_telegram(f"⚠️ 任務執行異常: {str(e)}")
-
-        print("😴 任務完成，進入等待（8 小時）...", flush=True)
-        time.sleep(28800)
-
-sys.stdout.flush()
-
 import requests
 from playwright.sync_api import sync_playwright
 from huggingface_hub import InferenceClient
 
+# --- 1. 定義所有函數 ---
+
 
 def send_telegram(message):
-    token = os.getenv("TELEGRAM_TOKEN").strip()
-    chat_id = os.getenv("TELEGRAM_CHAT_ID").strip()
-    # 修正：必須加上 api. 且 bot 後面直接接 token
+    token = os.getenv("TELEGRAM_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     payload = {"chat_id": chat_id, "text": message, "parse_mode": "HTML"}
     try:
@@ -47,10 +22,12 @@ def send_telegram(message):
 
 def run_tech_daily():
     print("--- [階段 1] 準備啟動瀏覽器 ---", flush=True)
+    hf_token = os.getenv("HF_TOKEN")
+    client = InferenceClient(model="Qwen/Qwen2.5-72B-Instruct", token=hf_token)
+
     with sync_playwright() as p:
         try:
             print("--- [階段 2] 執行 p.chromium.launch ---", flush=True)
-            # 增加 --disable-gpu 減少資源消耗
             browser = p.chromium.launch(
                 args=[
                     "--no-sandbox",
@@ -59,18 +36,55 @@ def run_tech_daily():
                     "--disable-dev-shm-usage",
                 ]
             )
-
-            print("--- [階段 3] 建立新頁面 ---", flush=True)
             page = browser.new_page()
 
             print("--- [階段 4] 導航至網頁 ---", flush=True)
             page.goto("https://ycombinator.com", timeout=90000)
 
-            # ... 剩下的爬取與 AI 代碼 ...
-            print("✅ 抓取成功！", flush=True)
+            # 抓取標題
+            titles = page.locator(".titleline > a").all_inner_texts()[:15]
+            if not titles:
+                print("❌ 失敗：抓取不到新聞內容", flush=True)
+                return
+
+            print(f"✅ 成功抓取 {len(titles)} 條新聞", flush=True)
+            news_list = "\n".join([f"- {t}" for t in titles])
+
+            # AI 總結
+            prompt = f"以下是今日科技新聞標題，請挑選 3 條最值得關注的並用繁體中文簡短總結：\n{news_list}"
+            response = client.chat_completion(
+                messages=[{"role": "user", "content": prompt}], max_tokens=500
+            )
+
+            final_msg = (
+                f"📰 <b>OpenClaw 科技日報</b>\n\n{response.choices.message.content}"
+            )
+            send_telegram(final_msg)
 
         except Exception as e:
-            print(f"❌ 發生錯誤: {str(e)}", flush=True)
+            print(f"❌ 執行中發生錯誤: {str(e)}", flush=True)
         finally:
             if "browser" in locals():
                 browser.close()
+
+
+# --- 2. 最後才是執行進入點 ---
+
+if __name__ == "__main__":
+    print("===== 🚀 程式已進入入口點 =====", flush=True)
+
+    try:
+        send_telegram("🚀 OpenClaw AI 機器人已在雲端啟動！")
+    except Exception as e:
+        print(f"⚠️ Telegram 初始啟動訊息發送失敗: {e}", flush=True)
+
+    while True:
+        print(f"--- 📅 任務開始執行時間: {time.ctime()} ---", flush=True)
+        try:
+            run_tech_daily()
+        except Exception as e:
+            print(f"❌ 執行異常: {str(e)}", flush=True)
+            send_telegram(f"⚠️ 任務執行異常: {str(e)}")
+
+        print("😴 任務完成，進入等待（8 小時）...", flush=True)
+        time.sleep(28800)
