@@ -39,13 +39,14 @@ def run_tech_daily():
             page = browser.new_page()
 
             print("--- [階段 4] 導航至網頁 ---", flush=True)
-            page.goto("https://ycombinator.com", timeout=90000)
+            # 1. 修正網址為 Hacker News
+            page.goto("https://news.ycombinator.com", timeout=90000)
 
-            # 抓取標題
+            # 2. 等待標題元素出現，避免抓空
+            page.wait_for_selector(".titleline", timeout=10000)
+
+            # 3. 抓取標題
             titles = page.locator(".titleline > a").all_inner_texts()[:15]
-            if not titles:
-                print("❌ 失敗：抓取不到新聞內容", flush=True)
-                return
 
             print(f"✅ 成功抓取 {len(titles)} 條新聞", flush=True)
             news_list = "\n".join([f"- {t}" for t in titles])
