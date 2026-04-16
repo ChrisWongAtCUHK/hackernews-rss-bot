@@ -13,7 +13,7 @@ def send_telegram(message):
         print("❌ 錯誤: 找不到 Telegram 設定，請檢查 Secrets")
         return
 
-    url = f"https://telegram.org{token}/sendMessage"
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
     payload = {"chat_id": chat_id, "text": message}
     try:
         r = requests.post(url, json=payload)
