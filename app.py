@@ -144,14 +144,18 @@ def run_tech_daily():
     prompt = f"請挑選 3 條最值得關注的新聞並用繁體中文總結：\n{news_list}"
 
     try:
-        in_completion = client.chat_completion(
+        # AI 總結 - 將變數名從 response 改為 ai_completion
+        ai_completion = client.chat_completion(
             messages=[{"role": "user", "content": prompt}], max_tokens=500
         )
-        content = (
-            in_completion.choices.message.content
-            if not isinstance(in_completion, list)
-            else in_completion[0].get("message", {}).get("content", "")
-        )
+
+        # 修正存取邏輯
+        if isinstance(ai_completion, list):
+            # 如果回傳是列表，取第一個元素
+            content = ai_completion[0].get("message", {}).get("content", "")
+        else:
+            # 如果回傳是對象，使用 .choices[0]
+            content = ai_completion.choices[0].message.content
 
         safe_content = html.escape(content)
         final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{safe_content}"
