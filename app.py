@@ -26,32 +26,39 @@ def run_tech_daily():
         print("--- [1] 正在開啟 Hacker News ---")
         browser = p.chromium.launch(args=["--no-sandbox", "--disable-setuid-sandbox"])
         page = browser.new_page()
-        # 修正：使用正確的新聞網址
-        page.goto("https://ycombinator.com", timeout=60000)
 
-        # 抓取標題
-        titles = page.locator(".titleline > a").all_inner_texts()[:15]
+        # 1. 增加 wait_until 確保 DOM 載入完成
+        page.goto(
+            "https://ycombinator.com", timeout=60000, wait_until="domcontentloaded"
+        )
+
+        # 2. 強制等待特定的標籤出現 (最多等 10 秒)
+        try:
+            page.wait_for_selector(".titleline", timeout=10000)
+        except Exception:
+            print("❌ 等待超時：網頁標籤 .titleline 未出現")
+
+        # 3. 使用更精確的選取器
+        # Hacker News 的標題通常在 <span class="titleline"><a href="...">標題</a></span>
+        titles = page.locator(".titleline > a").all_inner_texts()
 
         if not titles:
-            print("❌ 失敗：抓取不到新聞內容")
+            # 備用方案：如果上面抓不到，嘗試抓取所有連結文字
+            titles = page.evaluate(
+                "() => Array.from(document.querySelectorAll('.titleline a')).map(el => el.innerText)"
+            )
+
+        if not titles or len(titles) == 0:
+            print("❌ 失敗：仍然抓取不到新聞內容")
+            # 偵錯用：印出當前網頁 HTML 前 500 字，看看抓到了什麼
+            # print(f"網頁內容預覽: {page.content()[:500]}")
             browser.close()
             return
 
-        news_list = "\n".join([f"- {t}" for t in titles])
-        print(f"✅ 成功抓取 {len(titles)} 條新聞")
-
-        print("--- [2] AI 正在篩選與總結 ---")
-        prompt = f"以下是 Hacker News 新聞：\n{news_list}\n請挑選 3 條最值得關注的並用繁體中文簡短總結。"
-
-        response = client.chat_completion(
-            messages=[{"role": "user", "content": prompt}], max_tokens=500
-        )
-
-        summary = response.choices.message.content
-        final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{summary}"
-
-        send_telegram(final_msg)
-        browser.close()
+        # 只取前 15 條
+        selected_titles = titles[:15]
+        news_list = "\n".join([f"- {t}" for t in selected_titles])
+        print(f"✅ 成功抓取 {len(selected_titles)} 條新聞")
 
 
 if __name__ == "__main__":
