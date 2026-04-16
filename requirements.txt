@@ -1,3 +1,2 @@
-playwright
 huggingface_hub
 requests

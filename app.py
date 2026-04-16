@@ -1,13 +1,15 @@
 import os
 import sys
 import time
+from xmlrpc import client
+from click import prompt
 import requests
 import html
 import threading
 import json
+import xml.etree.ElementTree as ET  # 解析 RSS 用
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from playwright.sync_api import sync_playwright
 from huggingface_hub import InferenceClient
 
 
@@ -109,88 +111,54 @@ def run_tech_daily():
     # 將原本的 72B 改為 7B 或 72B-Instruct-AWQ
     client = InferenceClient(model="Qwen/Qwen2.5-7B-Instruct", token=hf_token)
 
-    # 設定重試參數
-    max_retries = 3
-    retry_delay = 5  # 失敗後等 5 秒再試
+    titles = []
+    # 使用 Hacker News 官方 RSS 網址，這對 API 機器人非常友善
+    rss_url = "https://news.ycombinator.com/rss"
 
-    with sync_playwright() as p:
-        # --- 環節 A: 網頁抓取重試 ---
-        titles = []
-        for attempt in range(max_retries):
-            try:
-                print(
-                    f"--- [階段 2] 執行瀏覽器 (第 {attempt+1} 次嘗試) ---", flush=True
-                )
-                # 1. 模擬真實瀏覽器的 User-Agent
-                user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    try:
+        print("--- [階段 2] 請求 RSS 內容 ---", flush=True)
+        # 模仿一般請求，避免被誤認為惡意存取
+        headers = {"User-Agent": "Mozilla/5.0"}
+        r = requests.get(rss_url, headers=headers, timeout=20)
+        r.raise_for_status()
 
-                browser = p.chromium.launch(args=["--no-sandbox", "--disable-gpu"])
-                # 2. 建立 context 並設定 User-Agent
-                context = browser.new_context(user_agent=user_agent)
-                page = context.new_page()
+        # 解析 XML 格式的 RSS
+        root = ET.fromstring(r.text)
+        # 抓取前 15 條新聞的標題與連結
+        for item in root.findall(".//item")[:15]:
+            title = item.find("title").text
+            link = item.find("link").text
+            titles.append(f"- {title} ({link})")
 
-                # 3. 使用 wait_until="networkidle" 確保網路請求都結束了
-                page.goto(
-                    "https://ycombinator.com", timeout=60000, wait_until="networkidle"
-                )
+        print(f"✅ 成功獲取 {len(titles)} 條新聞", flush=True)
 
-                # 4. 增加等待時間到 20 秒
-                page.wait_for_selector(".titleline", timeout=20000)
+    except Exception as e:
+        print(f"❌ 獲取 RSS 失敗: {e}", flush=True)
+        return
 
-                # 同時抓取文字與連結（優化版）
-                elements = page.locator(".titleline > a").all()
-                news_data = []
-                for el in elements[:15]:
-                    news_data.append(
-                        f"- {el.inner_text()} ({el.get_attribute('href')})"
-                    )
+    if not titles:
+        return
 
-                if news_data:
-                    titles = news_data
-                    browser.close()
-                    break  # 成功抓取，跳出重試迴圈
-            except Exception as e:
-                # 失敗時截圖 (選做，有助於除錯)
-                # page.screenshot(path="error.png")
-                print(f"⚠️ 抓取失敗 (嘗試 {attempt+1}/{max_retries}): {e}")
-                if "browser" in locals():
-                    browser.close()
-                if attempt < max_retries - 1:
-                    time.sleep(retry_delay)
+    # --- 環節 B: AI 生成重試 ---
+    news_list = "\n".join(titles)
+    prompt = f"請挑選 3 條最值得關注的新聞並用繁體中文總結：\n{news_list}"
 
-        if not titles:
-            print("❌ 最終失敗：無法抓取新聞內容")
-            return
+    try:
+        in_completion = client.chat_completion(
+            messages=[{"role": "user", "content": prompt}], max_tokens=500
+        )
+        content = (
+            in_completion.choices.message.content
+            if not isinstance(in_completion, list)
+            else in_completion[0].get("message", {}).get("content", "")
+        )
 
-        # --- 環節 B: AI 生成重試 ---
-        content = ""
-        news_list = "\n".join(titles)
-        prompt = f"請挑選 3 條最值得關注的新聞並用繁體中文總結：\n{news_list}"
-
-        for attempt in range(max_retries):
-            try:
-                print(f"--- [階段 3] 呼叫 AI (第 {attempt+1} 次嘗試) ---", flush=True)
-                response = client.chat_completion(
-                    messages=[{"role": "user", "content": prompt}], max_tokens=500
-                )
-
-                # 兼容格式判斷
-                if isinstance(response, list):
-                    content = response[0].get("message", {}).get("content", "")
-                else:
-                    content = response.choices[0].message.content
-
-                if content:
-                    break  # 成功生成，跳出
-            except Exception as e:
-                print(f"⚠️ AI 生成失敗 (嘗試 {attempt+1}/{max_retries}): {e}")
-                if attempt < max_retries - 1:
-                    time.sleep(retry_delay)
-
-        if content:
-            safe_content = html.escape(content)
-            final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{safe_content}"
-            send_telegram(final_msg)
+        safe_content = html.escape(content)
+        final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{safe_content}"
+        send_telegram(final_msg)
+        print("✅ 任務執行成功！", flush=True)
+    except Exception as e:
+        print(f"❌ AI 處理失敗: {e}", flush=True)
 
 
 # 2. 在 main 入口啟動執行緒
