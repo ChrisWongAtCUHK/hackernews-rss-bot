@@ -1,5 +1,10 @@
 import os
+import sys
 import time
+
+print("===== 🚀 程式已進入入口點 =====", flush=True)
+sys.stdout.flush()
+
 import requests
 from playwright.sync_api import sync_playwright
 from huggingface_hub import InferenceClient
