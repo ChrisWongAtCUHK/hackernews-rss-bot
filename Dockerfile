@@ -1,25 +1,19 @@
-FROM python:3.11-slim
-RUN apt-get update && apt-get install -y \
-  libnss3 \
-  libatk1.0-0 \
-  libatk-bridge2.0-0 \
-  libcups2 \
-  libdrm2 \
-  libgbm1 \
-  libgtk-3-0 \
-  libasound2 \
-  fonts-liberation \
-  libxcomposite1 \
-  libxdamage1 \
-  libxfixes3 \
-  libxrandr2 \
-  xdg-utils \
-  && rm -rf /var/lib/apt/lists/*
+# 換回官方穩定鏡像，這已經內建所有所需的 Linux 庫
+FROM ://microsoft.com
+
 WORKDIR /app
+
+# 確保 Python 輸出不會被緩衝，日誌能即時顯示
+ENV PYTHONUNBUFFERED=1
+
+# 複製並安裝
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN playwright install chromium
-RUN playwright install-deps chromium
+
 COPY . .
+
+# 暴露端口
 EXPOSE 7860
-CMD ["python", "-u", "app.py"]
+
+CMD ["python", "app.py"]
