@@ -30,9 +30,9 @@ def run_health_server():
 def send_telegram(message):
     token = os.getenv("TELEGRAM_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-    url = f"https://telegram.org/bot{token}/sendMessage"
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
 
-    # 定義按鈕結構
+    # 1. 確保 inline_keyboard 是「嵌套列表」格式 (列表中的列表)
     keyboard = {
         "inline_keyboard": [
             [
@@ -42,16 +42,18 @@ def send_telegram(message):
         ]
     }
 
+    # 2. reply_markup 必須轉成 JSON 字串！
     payload = {
         "chat_id": chat_id,
         "text": message,
         "parse_mode": "HTML",
-        "reply_markup": json.dumps(keyboard),  # 必須轉成 JSON 字串
+        "reply_markup": json.dumps(keyboard),  # <--- 關鍵就在這裡
     }
 
     try:
         r = requests.post(url, json=payload, timeout=10)
-        print(f"Telegram 回應: {r.status_code}")
+        # 檢查 API 回傳，如果按鈕格式錯了，這裡的 description 會寫錯誤原因
+        print(f"Telegram 回應: {r.json().get('description', 'OK')}")
     except Exception as e:
         print(f"❌ 通訊失敗: {e}")
 
