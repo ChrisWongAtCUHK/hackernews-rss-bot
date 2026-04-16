@@ -19,6 +19,51 @@ class HealthCheckHandler(BaseHTTPRequestHandler):
         self.wfile.write(b"Bot is running!")
 
 
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        # 保持健康檢查功能
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is running!")
+
+    def do_POST(self):
+        # 1. 讀取 Telegram 傳來的 JSON 資料
+        content_length = int(self.headers["Content-Length"])
+        post_data = self.rfile.read(content_length)
+
+        try:
+            update = json.loads(post_data.decode("utf-8"))
+
+            # 2. 檢查是否為按鈕點擊 (callback_query)
+            if "callback_query" in update:
+                callback_id = update["callback_query"]["id"]
+                callback_data = update["callback_query"]["data"]
+
+                if callback_data == "refresh_news":
+                    print("🚀 收到手動更新指令！執行中...")
+
+                    # 3. 告訴 Telegram 收到指令了 (這會讓手機上的 Loading... 消失)
+                    self.answer_callback(callback_id, "正在為您抓取最新新聞...")
+
+                    # 4. 非同步執行更新，避免阻塞 Webhook 回應
+                    threading.Thread(target=run_tech_daily).start()
+
+            # 必須回傳 200 給 Telegram
+            self.send_response(200)
+            self.end_headers()
+
+        except Exception as e:
+            print(f"❌ Webhook 處理失敗: {e}")
+            self.send_response(500)
+            self.end_headers()
+
+    def answer_callback(self, callback_id, text):
+        # 呼叫 answerCallbackQuery 讓 Telegram 端的等待動畫結束
+        token = os.getenv("TELEGRAM_TOKEN", "").strip()
+        url = f"https://telegram.org/bot{token}/answerCallbackQuery"
+        requests.post(url, json={"callback_query_id": callback_id, "text": text})
+
+
 def run_health_server():
     server = HTTPServer(
         ("0.0.0.0", 7860), HealthCheckHandler
@@ -130,6 +175,11 @@ def run_tech_daily():
 # 2. 在 main 入口啟動執行緒
 if __name__ == "__main__":
     print("===== 🚀 程式已進入入口點 =====", flush=True)
+
+    # 自動註冊 Webhook (建議加入)
+    token = os.getenv("TELEGRAM_TOKEN", "").strip()
+    space_url = "https://chriswongatcuhk-openclaw-bot.hf.space"  # 替換成你的 Spaces URL
+    requests.get(f"https://telegram.org{token}/setWebhook?url={space_url}")
 
     # 啟動 Web 服務執行緒（這不會阻塞後面的邏輯）
     threading.Thread(target=run_health_server, daemon=True).start()
