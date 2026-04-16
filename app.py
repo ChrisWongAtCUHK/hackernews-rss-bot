@@ -30,7 +30,7 @@ def run_health_server():
 def send_telegram(message):
     token = os.getenv("TELEGRAM_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-    url = f"https://telegram.org{token}/sendMessage"
+    url = f"https://telegram.org/bot{token}/sendMessage"
 
     # 定義按鈕結構
     keyboard = {
