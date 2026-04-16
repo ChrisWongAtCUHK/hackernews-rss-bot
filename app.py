@@ -8,7 +8,7 @@ from huggingface_hub import InferenceClient
 def send_telegram(message):
     token = os.getenv("TELEGRAM_TOKEN").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID").strip()
-    url = f"https://telegram.org{token}/sendMessage"
+    url = f"https://telegram.org/bot{token}/sendMessage"
     payload = {"chat_id": chat_id, "text": message, "parse_mode": "HTML"}
     try:
         requests.post(url, json=payload, timeout=10)
