@@ -121,10 +121,21 @@ def run_tech_daily():
                 print(
                     f"--- [階段 2] 執行瀏覽器 (第 {attempt+1} 次嘗試) ---", flush=True
                 )
+                # 1. 模擬真實瀏覽器的 User-Agent
+                user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
                 browser = p.chromium.launch(args=["--no-sandbox", "--disable-gpu"])
-                page = browser.new_page()
-                page.goto("https://ycombinator.com", timeout=60000)
-                page.wait_for_selector(".titleline", timeout=10000)
+                # 2. 建立 context 並設定 User-Agent
+                context = browser.new_context(user_agent=user_agent)
+                page = context.new_page()
+
+                # 3. 使用 wait_until="networkidle" 確保網路請求都結束了
+                page.goto(
+                    "https://ycombinator.com", timeout=60000, wait_until="networkidle"
+                )
+
+                # 4. 增加等待時間到 20 秒
+                page.wait_for_selector(".titleline", timeout=20000)
 
                 # 同時抓取文字與連結（優化版）
                 elements = page.locator(".titleline > a").all()
@@ -139,6 +150,8 @@ def run_tech_daily():
                     browser.close()
                     break  # 成功抓取，跳出重試迴圈
             except Exception as e:
+                # 失敗時截圖 (選做，有助於除錯)
+                # page.screenshot(path="error.png")
                 print(f"⚠️ 抓取失敗 (嘗試 {attempt+1}/{max_retries}): {e}")
                 if "browser" in locals():
                     browser.close()
