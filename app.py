@@ -2,7 +2,29 @@ import os
 import sys
 import time
 
-print("===== 🚀 程式已進入入口點 =====", flush=True)
+if __name__ == "__main__":
+    # 強制不緩衝輸出
+    print("===== 🚀 程式已進入入口點 =====", flush=True)
+
+    # 1. 先發送啟動通知 (如果這步卡住，代表 Telegram Token 有問題)
+    print("--- 正在發送 Telegram 啟動訊息 ---", flush=True)
+    try:
+        send_telegram("🚀 OpenClaw AI 機器人已在雲端啟動！")
+    except Exception as e:
+        print(f"⚠️ Telegram 初始啟動訊息發送失敗: {e}", flush=True)
+
+    # 2. 進入無限循環
+    while True:
+        print(f"--- 📅 任務開始執行時間: {time.ctime()} ---", flush=True)
+        try:
+            run_tech_daily()
+        except Exception as e:
+            print(f"❌ 執行異常: {str(e)}", flush=True)
+            send_telegram(f"⚠️ 任務執行異常: {str(e)}")
+
+        print("😴 任務完成，進入等待（8 小時）...", flush=True)
+        time.sleep(28800)
+
 sys.stdout.flush()
 
 import requests
