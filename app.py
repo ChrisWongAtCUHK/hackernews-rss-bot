@@ -27,14 +27,7 @@ def run_tech_daily():
         # 1. 加入 User-Agent，偽裝成一般的 Chrome 瀏覽器
         user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-        browser = p.chromium.launch(
-            args=[
-                "--no-sandbox",
-                "--disable-setuid-sandbox",
-                "--disable-dev-shm-usage",  # 解決 Docker 記憶體限制的關鍵
-                "--single-process",  # 減少進程數量
-            ]
-        )
+        browser = p.chromium.launch(args=["--no-sandbox", "--disable-setuid-sandbox"])
 
         # 在建立頁面時注入 User-Agent
         context = browser.new_context(user_agent=user_agent)
