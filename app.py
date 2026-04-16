@@ -1,7 +1,6 @@
 import os
 import sys
 import time
-from urllib import response
 import requests
 import html
 
@@ -81,12 +80,17 @@ def run_tech_daily():
             # AI 總結（要求保留連結）
             prompt = f"以下是科技新聞及網址，請挑選 3 條最值得關注的並用繁體中文總結。每個總結後請換行附上原文連結：\n{news_list}"
 
-            # 修正：先取得列表的第一個元素，再用字典或對象方式取值
-            if isinstance(response, list):
-                content = response[0].get("message", {}).get("content", "")
+            # AI 總結
+            completion = client.chat_completion(
+                messages=[{"role": "user", "content": prompt}], max_tokens=500
+            )
+
+            # 使用 completion 避開與 response 模組名衝突
+            if isinstance(completion, list):
+                content = completion[0].get("message", {}).get("content", "")
             else:
-                # 這是為了兼容對象格式
-                content = response.choices[0].message.content
+                # 這裡要加 [0]，因為 choices 是一個列表
+                content = completion.choices[0].message.content
 
             final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{content}"
             send_telegram(final_msg)
