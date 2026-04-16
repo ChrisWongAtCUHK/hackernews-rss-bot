@@ -4,6 +4,7 @@ import time
 import requests
 import html
 import threading
+import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from playwright.sync_api import sync_playwright
@@ -29,28 +30,28 @@ def run_health_server():
 def send_telegram(message):
     token = os.getenv("TELEGRAM_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    url = f"https://telegram.org{token}/sendMessage"
 
-    # 1. 建議先將 AI 輸出的內容進行 HTML 轉義，防止包含 < 或 > 導致解析失敗
-    # 但因為你手動加了 <b> 標籤，建議只對 content 變數做處理
-    payload = {"chat_id": chat_id, "text": message, "parse_mode": "HTML"}
+    # 定義按鈕結構
+    keyboard = {
+        "inline_keyboard": [
+            [
+                {"text": "🔄 立即更新", "callback_data": "refresh_news"},
+                {"text": "🌐 開啟 Hacker News", "url": "https://ycombinator.com"},
+            ]
+        ]
+    }
+
+    payload = {
+        "chat_id": chat_id,
+        "text": message,
+        "parse_mode": "HTML",
+        "reply_markup": json.dumps(keyboard),  # 必須轉成 JSON 字串
+    }
 
     try:
         r = requests.post(url, json=payload, timeout=10)
-        res_json = r.json()  # 取得詳細回應內容
-
-        if r.status_code == 200 and res_json.get("ok"):
-            print(f"✅ Telegram 發送成功")
-        else:
-            # 如果回應 ok: false，這裡會印出具體錯誤（例如：Bad Request: can't parse entities）
-            print(f"❌ Telegram API 報錯: {res_json.get('description')}")
-
-            # 備援方案：如果 HTML 解析失敗，嘗試用純文字再發一次
-            if "can't parse entities" in res_json.get("description", "").lower():
-                print("⚠️ 格式解析失敗，嘗試發送純文字版本...")
-                payload.pop("parse_mode")
-                requests.post(url, json=payload, timeout=10)
-
+        print(f"Telegram 回應: {r.status_code}")
     except Exception as e:
         print(f"❌ 通訊失敗: {e}")
 
