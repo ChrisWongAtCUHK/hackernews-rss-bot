@@ -179,7 +179,7 @@ if __name__ == "__main__":
     # 自動註冊 Webhook (建議加入)
     token = os.getenv("TELEGRAM_TOKEN", "").strip()
     space_url = "https://chriswongatcuhk-openclaw-bot.hf.space"  # 替換成你的 Spaces URL
-    requests.get(f"https://telegram.org{token}/setWebhook?url={space_url}")
+    requests.get(f"https://telegram.org/bot{token}/setWebhook?url={space_url}")
 
     # 啟動 Web 服務執行緒（這不會阻塞後面的邏輯）
     threading.Thread(target=run_health_server, daemon=True).start()
