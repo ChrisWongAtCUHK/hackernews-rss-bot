@@ -23,54 +23,60 @@ def run_tech_daily():
     client = InferenceClient(model="Qwen/Qwen2.5-72B-Instruct", token=hf_token)
 
     with sync_playwright() as p:
-        print("--- [1] 正在開啟 Hacker News ---")
+        print("--- [1] 正在開啟 Hacker News (帶有偽裝) ---")
+        # 1. 加入 User-Agent，偽裝成一般的 Chrome 瀏覽器
+        user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
         browser = p.chromium.launch(args=["--no-sandbox", "--disable-setuid-sandbox"])
-        page = browser.new_page()
 
-        # 1. 增加 wait_until 確保 DOM 載入完成
-        page.goto(
-            "https://ycombinator.com", timeout=60000, wait_until="domcontentloaded"
-        )
+        # 在建立頁面時注入 User-Agent
+        context = browser.new_context(user_agent=user_agent)
+        page = context.new_page()
 
-        # 2. 強制等待特定的標籤出現 (最多等 10 秒)
         try:
-            page.wait_for_selector(".titleline", timeout=10000)
-        except Exception:
-            print("❌ 等待超時：網頁標籤 .titleline 未出現")
+            # 使用更寬鬆的加載等待
+            page.goto("https://ycombinator.com", timeout=60000, wait_until="load")
 
-        # 3. 使用更精確的選取器
-        # Hacker News 的標題通常在 <span class="titleline"><a href="...">標題</a></span>
-        titles = page.locator(".titleline > a").all_inner_texts()
+            # 強制等待 3 秒，讓 JavaScript 有時間跑完 (雖然 HN 很輕量)
+            page.wait_for_timeout(3000)
 
-        if not titles:
-            # 備用方案：如果上面抓不到，嘗試抓取所有連結文字
+            # 嘗試抓取標題
+            # 使用更通用的選擇器：抓取所有包含連結的 td.title
             titles = page.evaluate(
-                "() => Array.from(document.querySelectorAll('.titleline a')).map(el => el.innerText)"
+                """
+                () => Array.from(document.querySelectorAll('.titleline a'))
+                           .map(el => el.innerText)
+                           .filter(text => text.length > 5)
+            """
             )
 
-        if not titles or len(titles) == 0:
-            print("❌ 失敗：仍然抓取不到新聞內容")
-            # 偵錯用：印出當前網頁 HTML 前 500 字，看看抓到了什麼
-            # print(f"網頁內容預覽: {page.content()[:500]}")
-            browser.close()
-            return
+            if not titles:
+                print("⚠️ 第一次抓取失敗，嘗試備用選擇器...")
+                titles = page.locator(".titleline").all_inner_texts()
 
-        # 只取前 15 條
-        selected_titles = titles[:15]
-        news_list = "\n".join([f"- {t}" for t in selected_titles])
-        print(f"✅ 成功抓取 {len(selected_titles)} 條新聞")
+            if not titles or len(titles) == 0:
+                print("❌ 失敗：無法在頁面上找到新聞標題")
+                # 截圖偵錯 (雖然在 Docker 看不到，但可以確保流程執行)
+                browser.close()
+                return
 
+            selected_titles = titles[:15]
+            news_list = "\n".join([f"- {t}" for t in selected_titles])
+            print(f"✅ 成功抓取 {len(selected_titles)} 條新聞")
 
-if __name__ == "__main__":
-    # 這裡會立即觸發一次通知
-    send_telegram("🚀 <b>機器人已啟動</b>\n正在開始第一次掃描...")
+            # --- AI 篩選與總結 ---
+            print("--- [2] AI 正在總結 ---")
+            prompt = f"以下是今日 Hacker News 的熱門標題：\n{news_list}\n請挑選 3 條最值得關注的並用繁體中文簡短總結。"
+            response = client.chat_completion(
+                messages=[{"role": "user", "content": prompt}], max_tokens=500
+            )
 
-    while True:
-        try:
-            # 這裡會立即執行第一次任務
-            run_tech_daily()
+            summary = response.choices.message.content
+            final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{summary}"
+
+            send_telegram(final_msg)
+
         except Exception as e:
-            send_telegram(f"⚠️ 異常: {str(e)}")
-
-        print("任務完成，進入等待（8 小時）...")
-        time.sleep(28800)
+            print(f"❌ 執行過程出錯: {e}")
+        finally:
+            browser.close()
