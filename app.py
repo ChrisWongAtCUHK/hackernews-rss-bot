@@ -77,8 +77,8 @@ def run_tech_daily():
             print(f"✅ 成功抓取 {len(titles_with_links)} 條新聞", flush=True)
             news_list = "\n".join(titles_with_links)
 
-            # AI 總結（要求保留連結）
-            prompt = f"以下是科技新聞及網址，請挑選 3 條最值得關注的並用繁體中文總結。每個總結後請換行附上原文連結：\n{news_list}"
+            # 1. 讓 AI 輸出純文字網址，我們在 Python 裡處理
+            prompt = f"請挑選 3 條新聞，用繁體中文總結。格式請嚴格遵守：\n1. 標題\n總結內容\n原文連結：(網址)\n\n新聞列表：\n{news_list}"
 
             # AI 總結
             completion = client.chat_completion(
@@ -92,7 +92,15 @@ def run_tech_daily():
                 # 這裡要加 [0]，因為 choices 是一個列表
                 content = completion.choices[0].message.content
 
-            final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{content}"
+            # 2. 如果你想保留 Markdown 轉為 HTML (簡單替換)
+            import re
+
+            # 把 [文字](網址) 轉成 <a href="網址">文字</a>
+            safe_content = re.sub(
+                r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', content
+            )
+
+            final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{safe_content}"
             send_telegram(final_msg)
 
         except Exception as e:
