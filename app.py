@@ -23,7 +23,8 @@ def send_telegram(message):
 def run_tech_daily():
     print("--- [階段 1] 準備啟動瀏覽器 ---", flush=True)
     hf_token = os.getenv("HF_TOKEN")
-    client = InferenceClient(model="Qwen/Qwen2.5-72B-Instruct", token=hf_token)
+    # 將原本的 72B 改為 7B 或 72B-Instruct-AWQ
+    client = InferenceClient(model="Qwen/Qwen2.5-7B-Instruct", token=hf_token)
 
     with sync_playwright() as p:
         try:
