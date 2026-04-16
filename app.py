@@ -1,6 +1,7 @@
 import os
 import sys
 import time
+from urllib import response
 import requests
 import html
 
@@ -85,22 +86,19 @@ def run_tech_daily():
                 messages=[{"role": "user", "content": prompt}], max_tokens=500
             )
 
-            # 使用 completion 避開與 response 模組名衝突
+            # 修正：取得 AI 回傳內容
             if isinstance(completion, list):
-                content = completion[0].get("message", {}).get("content", "")
+                raw_content = completion[0].get("message", {}).get("content", "")
             else:
-                # 這裡要加 [0]，因為 choices 是一個列表
-                content = completion.choices[0].message.content
+                raw_content = response.choices[0].message.content
 
-            # 2. 如果你想保留 Markdown 轉為 HTML (簡單替換)
-            import re
-
-            # 把 [文字](網址) 轉成 <a href="網址">文字</a>
-            safe_content = re.sub(
-                r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', content
-            )
+            # --- 重點：先對 AI 內容進行轉義，再包裝 HTML 標籤 ---
+            # 這會把內容中的 < 轉成 &lt; 等安全字元，防止 Telegram 解析崩潰
+            safe_content = html.escape(raw_content)
 
             final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{safe_content}"
+
+            # 發送訊息
             send_telegram(final_msg)
 
         except Exception as e:
