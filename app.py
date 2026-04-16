@@ -1,7 +1,6 @@
 import os
 import sys
 import time
-from urllib import response
 import requests
 import html
 import threading
@@ -99,24 +98,23 @@ def run_tech_daily():
             # 1. 讓 AI 輸出純文字網址，我們在 Python 裡處理
             prompt = f"請挑選 3 條新聞，用繁體中文總結。格式請嚴格遵守：\n1. 標題\n總結內容\n原文連結：(網址)\n\n新聞列表：\n{news_list}"
 
-            # AI 總結
-            completion = client.chat_completion(
+            # AI 總結 - 將變數名從 response 改為 ai_completion
+            ai_completion = client.chat_completion(
                 messages=[{"role": "user", "content": prompt}], max_tokens=500
             )
 
-            # 修正：取得 AI 回傳內容
-            if isinstance(completion, list):
-                raw_content = completion[0].get("message", {}).get("content", "")
+            # 修正存取邏輯
+            if isinstance(ai_completion, list):
+                # 如果回傳是列表，取第一個元素
+                content = ai_completion[0].get("message", {}).get("content", "")
             else:
-                raw_content = response.choices[0].message.content
+                # 如果回傳是對象，使用 .choices[0]
+                content = ai_completion.choices[0].message.content
 
-            # --- 重點：先對 AI 內容進行轉義，再包裝 HTML 標籤 ---
-            # 這會把內容中的 < 轉成 &lt; 等安全字元，防止 Telegram 解析崩潰
-            safe_content = html.escape(raw_content)
-
+            # 轉義特殊字元，確保 Telegram 能解析
+            safe_content = html.escape(content)
             final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{safe_content}"
 
-            # 發送訊息
             send_telegram(final_msg)
 
         except Exception as e:
