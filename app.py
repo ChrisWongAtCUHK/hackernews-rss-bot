@@ -109,67 +109,75 @@ def run_tech_daily():
     # 將原本的 72B 改為 7B 或 72B-Instruct-AWQ
     client = InferenceClient(model="Qwen/Qwen2.5-7B-Instruct", token=hf_token)
 
+    # 設定重試參數
+    max_retries = 3
+    retry_delay = 5  # 失敗後等 5 秒再試
+
     with sync_playwright() as p:
-        try:
-            print("--- [階段 2] 執行 p.chromium.launch ---", flush=True)
-            browser = p.chromium.launch(
-                args=[
-                    "--no-sandbox",
-                    "--disable-setuid-sandbox",
-                    "--disable-gpu",
-                    "--disable-dev-shm-usage",
-                ]
-            )
-            page = browser.new_page()
+        # --- 環節 A: 網頁抓取重試 ---
+        titles = []
+        for attempt in range(max_retries):
+            try:
+                print(
+                    f"--- [階段 2] 執行瀏覽器 (第 {attempt+1} 次嘗試) ---", flush=True
+                )
+                browser = p.chromium.launch(args=["--no-sandbox", "--disable-gpu"])
+                page = browser.new_page()
+                page.goto("https://ycombinator.com", timeout=60000)
+                page.wait_for_selector(".titleline", timeout=10000)
 
-            print("--- [階段 4] 導航至網頁 ---", flush=True)
-            # 1. 修正網址為 Hacker News
-            page.goto("https://news.ycombinator.com", timeout=90000)
+                # 同時抓取文字與連結（優化版）
+                elements = page.locator(".titleline > a").all()
+                news_data = []
+                for el in elements[:15]:
+                    news_data.append(
+                        f"- {el.inner_text()} ({el.get_attribute('href')})"
+                    )
 
-            # 2. 等待標題元素出現，避免抓空
-            page.wait_for_selector(".titleline", timeout=10000)
+                if news_data:
+                    titles = news_data
+                    browser.close()
+                    break  # 成功抓取，跳出重試迴圈
+            except Exception as e:
+                print(f"⚠️ 抓取失敗 (嘗試 {attempt+1}/{max_retries}): {e}")
+                if "browser" in locals():
+                    browser.close()
+                if attempt < max_retries - 1:
+                    time.sleep(retry_delay)
 
-            # 3. 同時抓取標題與網址
-            news_elements = page.locator(".titleline > a").all()
-            titles_with_links = []
-            for el in news_elements[:15]:
-                text = el.inner_text()
-                link = el.get_attribute("href")
-                # 處理 Hacker News 內部連結（例如 Ask HN）
-                if link and link.startswith("item?id="):
-                    link = f"https://ycombinator.com{link}"
-                titles_with_links.append(f"- {text} (來源: {link})")
+        if not titles:
+            print("❌ 最終失敗：無法抓取新聞內容")
+            return
 
-            print(f"✅ 成功抓取 {len(titles_with_links)} 條新聞", flush=True)
-            news_list = "\n".join(titles_with_links)
+        # --- 環節 B: AI 生成重試 ---
+        content = ""
+        news_list = "\n".join(titles)
+        prompt = f"請挑選 3 條最值得關注的新聞並用繁體中文總結：\n{news_list}"
 
-            # 1. 讓 AI 輸出純文字網址，我們在 Python 裡處理
-            prompt = f"請挑選 3 條新聞，用繁體中文總結。格式請嚴格遵守：\n1. 標題\n總結內容\n原文連結：(網址)\n\n新聞列表：\n{news_list}"
+        for attempt in range(max_retries):
+            try:
+                print(f"--- [階段 3] 呼叫 AI (第 {attempt+1} 次嘗試) ---", flush=True)
+                response = client.chat_completion(
+                    messages=[{"role": "user", "content": prompt}], max_tokens=500
+                )
 
-            # AI 總結 - 將變數名從 response 改為 ai_completion
-            ai_completion = client.chat_completion(
-                messages=[{"role": "user", "content": prompt}], max_tokens=500
-            )
+                # 兼容格式判斷
+                if isinstance(response, list):
+                    content = response[0].get("message", {}).get("content", "")
+                else:
+                    content = response.choices[0].message.content
 
-            # 修正存取邏輯
-            if isinstance(ai_completion, list):
-                # 如果回傳是列表，取第一個元素
-                content = ai_completion[0].get("message", {}).get("content", "")
-            else:
-                # 如果回傳是對象，使用 .choices[0]
-                content = ai_completion.choices[0].message.content
+                if content:
+                    break  # 成功生成，跳出
+            except Exception as e:
+                print(f"⚠️ AI 生成失敗 (嘗試 {attempt+1}/{max_retries}): {e}")
+                if attempt < max_retries - 1:
+                    time.sleep(retry_delay)
 
-            # 轉義特殊字元，確保 Telegram 能解析
+        if content:
             safe_content = html.escape(content)
             final_msg = f"📰 <b>OpenClaw 科技日報</b>\n\n{safe_content}"
-
             send_telegram(final_msg)
-
-        except Exception as e:
-            print(f"❌ 執行中發生錯誤: {str(e)}", flush=True)
-        finally:
-            if "browser" in locals():
-                browser.close()
 
 
 # 2. 在 main 入口啟動執行緒
